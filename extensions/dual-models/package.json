@@ -9,7 +9,7 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+ssh://git@github.com/dzungtr/harness6.git",
+    "url": "git+https://github.com/dzungtr/harness6.git",
     "directory": "extensions/dual-models"
   },
   "files": [

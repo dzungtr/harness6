@@ -1,0 +1,35 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "bootstrap-sha": "560d738158eb10658adb38392892436ba1815870",
+  "separate-pull-requests": true,
+  "always-update": true,
+  "bump-minor-pre-major": true,
+  "bump-patch-for-minor-pre-major": true,
+  "packages": {
+    "plugins/harness6": {
+      "release-type": "simple",
+      "component": "harness6",
+      "package-name": "harness6",
+      "extra-files": [
+        ".claude-plugin/plugin.json",
+        ".codex-plugin/plugin.json",
+        "hooks/validate.py",
+        {
+          "type": "json",
+          "path": "/.claude-plugin/marketplace.json",
+          "jsonpath": "$.plugins[?(@.name=='harness6')].version"
+        }
+      ]
+    },
+    "plugins/auto-review": {
+      "release-type": "simple",
+      "component": "auto-review",
+      "package-name": "auto-review",
+      "extra-files": [".codex-plugin/plugin.json"]
+    },
+    "extensions/dual-models": {
+      "release-type": "node",
+      "component": "dual-models"
+    }
+  }
+}

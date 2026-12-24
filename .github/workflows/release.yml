@@ -1,0 +1,72 @@
+name: release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  # Tags merged release PRs, then opens or refreshes the pending ones.
+  release-please:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+
+  publish-dual-models:
+    needs: release-please
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Compares the tag with npm instead of using release-please's
+      # release_created output, so that a re-run can finish a failed publish.
+      - name: Check whether the tagged version is on npm
+        id: check
+        run: |
+          version=$(jq -er '."extensions/dual-models"' .release-please-manifest.json)
+          tag="dual-models-v$version"
+          if ! git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            echo "$tag does not exist: nothing to publish"
+            exit 0
+          fi
+          status=$(curl -sS --retry 3 -o /dev/null -w '%{http_code}' \
+            "https://registry.npmjs.org/@dzungtr%2fdual-models/$version")
+          case "$status" in
+            200) echo "$version is already on npm" ;;
+            404) echo "tag=$tag" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::npm registry returned HTTP $status"; exit 1 ;;
+          esac
+
+      - if: steps.check.outputs.tag
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # Trusted publishing needs Node 22.14+ and npm 11.5.1+.
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      - if: steps.check.outputs.tag
+        name: Publish from the tagged commit
+        env:
+          TAG: ${{ steps.check.outputs.tag }}
+        run: |
+          git checkout -q "refs/tags/$TAG"
+          cd extensions/dual-models
+          npm publish
