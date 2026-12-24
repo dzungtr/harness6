@@ -66,3 +66,11 @@ SigNoz — the observability backend (ADR 0004) that receives OTLP
 spans/metrics/logs directly from Claude Code's OTel export. The intermediary
 `otelcol` collector was removed; Claude Code exports straight to
 `signoz-otel-collector`'s in-network OTLP receiver.
+
+### Release
+Publishing a version of a component so its consumers can install or pull it.
+Excludes deployment.
+
+### Release Method
+The explicit tooling or documentation by which a repo makes a Release. An
+unwritten habit is not one.
