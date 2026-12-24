@@ -10,7 +10,7 @@ harnesses with no duplication.
 
 | Path | Purpose |
 |------|---------|
-| `skills/` | Workflow skills: `design-session`, `scope-review`, `agentic-memory-*`, `memsearch-*`, `init`, `autobot`, `signoz-self-improvement-queries`, `signoz-session-lookback-queries`, `signoz-token-cost-queries`, `pr-merged-cleanup` |
+| `skills/` | Workflow skills: `design-session`, `scope-review`, `agentic-memory-*`, `memsearch-*`, `init`, `autobot`, `signoz-self-improvement-queries`, `signoz-session-lookback-queries`, `signoz-token-cost-queries`, `pr-merged-cleanup`, `release` |
 | `infrastructure/` | Docker Compose stack + configs (SigNoz, OTel collector, Graphiti memory) |
 | `hooks/` | `SessionStart` hook (Codex + Claude Code) + bundled `references/harness6.md` |
 | `.codex-plugin/plugin.json` | Codex plugin manifest |
@@ -46,7 +46,7 @@ plugins/harness6/
 │   └── plugin.json                 # Codex manifest (skills: ./skills/)
 ├── .claude-plugin/
 │   └── plugin.json                 # Claude Code manifest (skills: ./skills)
-├── skills/                         # workflow skills (13 dirs)
+├── skills/                         # workflow skills (15 dirs)
 ├── infrastructure/                 # docker-compose.yml, .env.example, signoz/
 ├── hooks/                          # SessionStart hook (Codex + Claude Code)
 │   ├── hooks.json                  # shared hooks config, auto-discovered by both agents

@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.5] - 2026-12-24
+
+Patch release adding the `release` skill.
+
+### Added
+
+- **`release` skill** (`/release` in Claude Code, `$release` in Codex; typed command only) — publishes a version using the repository's own release method and finishes only once consumers can install or pull it. A repo with no method is interviewed and gets a `RELEASING.md` in a PR. A release run has no approval stops and merges its own bump PR; a failed release is resumed forward on the next run.
+
+### Fixed
+
+- **Version drift** — the Codex manifest and `hooks/validate.py` were still at `0.4.0`.
+
 ## [0.4.4] - 2026-11-17
 
 Patch release upgrading the Graphiti memory MCP server from `1.0.2` to `1.1.3` (graphiti-core `0.28.2` → `0.31.2`), bringing the memory skills in line with its tool signatures, and replacing per-ticket memory groups with one group per repository.
