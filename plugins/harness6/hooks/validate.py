@@ -40,7 +40,7 @@ import sys
 from pathlib import Path
 from typing import Callable, List, Tuple
 
-EXPECTED_VERSION = "0.4.5"  # x-release-please-version
+EXPECTED_VERSION = "0.4.6"  # x-release-please-version
 
 
 def default_plugin_root() -> Path:

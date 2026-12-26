@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.6](https://github.com/dzungtr/harness6/compare/harness6-v0.4.5...harness6-v0.4.6) (2026-12-26)
+
+
+### Features
+
+* **harness6:** bump aurora to 0.12.2 ([#98](https://github.com/dzungtr/harness6/issues/98)) ([76016ef](https://github.com/dzungtr/harness6/commit/76016ef124511f27350a7b5e20060896c4dce8c7))
+
 ## [0.4.5] - 2026-12-24
 
 Patch release adding the `release` skill.
