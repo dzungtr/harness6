@@ -67,6 +67,21 @@ spans/metrics/logs directly from Claude Code's OTel export. The intermediary
 `otelcol` collector was removed; Claude Code exports straight to
 `signoz-otel-collector`'s in-network OTLP receiver.
 
+### Knowledge Memory
+Durable claims drawn from repo docs and outside documents, held in one graph
+so they can be checked against each other. It answers "what was decided or is
+known", not "where did the work stop".
+_Avoid_: RAG memory, second brain
+
+### Temporal Memory
+Progress notes left between sessions: blockers, drift and stopping points. A
+catch-net that is never authoritative. See ADR-0003.
+_Avoid_: agentic memory
+
+### Source
+One document whose claims are in Knowledge Memory. Every claim names the
+Source it came from.
+
 ### Release
 Publishing a version of a component so its consumers can install or pull it.
 Excludes deployment.
