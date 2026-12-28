@@ -412,12 +412,91 @@ services:
       - "127.0.0.1:${SIGNOZ_OTLP_GRPC_PORT:-4317}:4317" # OTLP gRPC receiver
       - "127.0.0.1:${SIGNOZ_OTLP_HTTP_PORT:-4318}:4318" # OTLP HTTP receiver
 
+  # ---------------------------------------------------------------------------
+  # Principle Graph (pg): the knowledge graph, with a Neo4j of its own. It does
+  # not share `neo4j` above: both use the `Entity` label, and pg enforces a
+  # unique name and type on it.
+  #
+  # MCP endpoint: http://127.0.0.1:8420/mcp (PG_MCP_HTTP_PORT). `pg serve` has
+  # no authentication and an ingest cannot be undone, so the loopback binding
+  # is the only protection.
+  #
+  # No `container_name` on these three, so that tests/smoke-pg.sh can run a
+  # second copy beside a live stack. No key is required, so that an .env
+  # without them still starts the stack.
+  pg-neo4j:
+    image: neo4j:5.26-community
+    restart: unless-stopped
+    environment:
+      NEO4J_AUTH: neo4j/${PG_NEO4J_PASSWORD:-principlegraph}
+    volumes:
+      - pg_neo4j_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "cypher-shell -u neo4j -p \"$${NEO4J_AUTH#neo4j/}\" 'RETURN 1' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # One-shot: applies the graph schema. Safe to run again.
+  pg-init:
+    image: ghcr.io/dzungtr/principle-graph:${PG_TAG:-0.2.1}
+    command: ["init"]
+    restart: "no"
+    depends_on:
+      pg-neo4j:
+        condition: service_healthy
+    environment: &pg-environment
+      NEO4J_URI: bolt://pg-neo4j:7687
+      NEO4J_USER: neo4j
+      NEO4J_PASSWORD: ${PG_NEO4J_PASSWORD:-principlegraph}
+      MODEL_GATEWAY_URL: ${PG_MODEL_GATEWAY_URL:-}
+      LLM_MODEL: ${PG_LLM_MODEL:-z-ai/glm-5.3-flash}
+      MODEL_GATEWAY_API_KEY: ${PG_MODEL_GATEWAY_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OLLAMA_BASE_URL: ${PG_OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      PG_LLM_TIMEOUT: ${PG_LLM_TIMEOUT:-300}
+      PG_SCAN_MAX_TOKENS: ${PG_SCAN_MAX_TOKENS:-32768}
+      PG_CONSOLIDATION_MAX_TOKENS: ${PG_CONSOLIDATION_MAX_TOKENS:-32768}
+      PG_EXTRACTION_MAX_TOKENS: ${PG_EXTRACTION_MAX_TOKENS:-32768}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  pg:
+    image: ghcr.io/dzungtr/principle-graph:${PG_TAG:-0.2.1}
+    command: ["serve", "--host", "0.0.0.0"]
+    restart: unless-stopped
+    depends_on:
+      pg-neo4j:
+        condition: service_healthy
+      pg-init:
+        condition: service_completed_successfully
+    environment: *pg-environment
+    volumes:
+      # pg's working files (.pg/, including the rejected-claims log).
+      - pg_data:/data
+    ports:
+      - "127.0.0.1:${PG_MCP_HTTP_PORT:-8420}:8420"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      # The image has no curl, and a bare GET on /mcp answers 400.
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8420), 3).close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
 volumes:
   aurora_artifacts:
     driver: local
   aurora_workspace:
     driver: local
   neo4j_data:
+    driver: local
+  pg_data:
+    driver: local
+  pg_neo4j_data:
     driver: local
   signoz_clickhouse_data:
     driver: local
