@@ -39,8 +39,10 @@ indexed without an `origin` remote: report that and do not invent an owner.
 - With paths: take those. Without: take `knowledge.paths` from `META_FILE`. If there is
   neither, say so, name `harness6:init` (it saves the list) and stop.
 - Expand a directory with
-  `git -C "$TOP" ls-files --cached --others --exclude-standard -- <dir>`, keeping `.md`,
-  `.markdown` and `.txt` files.
+  `git -C "$TOP" -c core.quotePath=false ls-files --cached --others --exclude-standard -- <dir>`,
+  keeping `.md`, `.markdown` and `.txt` files. Without `core.quotePath=false`, git escapes
+  non-ASCII names. Report a directory that yields no files as failed, with the reason:
+  git-ignored (`git -C "$TOP" check-ignore -q <dir>`), or no Markdown or text files in it.
 - Only Markdown and plain text can be sent. Report any other named file as failed: convert it
   first. Report a missing path as failed.
 
