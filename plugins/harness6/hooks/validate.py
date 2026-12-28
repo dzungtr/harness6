@@ -21,8 +21,10 @@ validator doesn't cover:
      auto-discovered by both agents).
   5. loader-executable: hooks/loader.py has the +x bit set.
   6. harness6-md-present: references/harness6.md exists and is non-empty.
-  -  memory-index-skill: skills/memory-index/SKILL.md exists and its
+  7. memory-index-skill: skills/memory-index/SKILL.md exists and its
      frontmatter names it.
+  8. memory-query-skill: skills/memory-query/SKILL.md exists and names the
+     graph's write tools only inside a "never call ..." sentence.
 
 Exits 0 on success, 1 on failure, and prints a per-check PASS/FAIL line
 plus a stderr summary. The summary line is parseable for CI use.
@@ -38,6 +40,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Callable, List, Tuple
@@ -197,6 +200,22 @@ def check_memory_index_skill(plugin_root: Path) -> Tuple[bool, str]:
     return True, "skills/memory-index/SKILL.md present"
 
 
+# The lookarounds let an MCP-prefixed name (mcp__principle-graph__ingest) match.
+_WRITE_TOOL = re.compile(r"(?<![a-z])(?:ingest|fact_check)(?![a-z])")
+_PROHIBITION = re.compile(r"\bnever call\b[^.]*\.", re.IGNORECASE)
+
+
+def check_memory_query_skill(plugin_root: Path) -> Tuple[bool, str]:
+    skill = plugin_root / "skills" / "memory-query" / "SKILL.md"
+    if not skill.is_file():
+        return False, "missing skills/memory-query/SKILL.md"
+    text = _PROHIBITION.sub("", skill.read_text(encoding="utf-8"))
+    named = sorted(set(_WRITE_TOOL.findall(text)))
+    if named:
+        return False, f"skills/memory-query/SKILL.md names write tool(s) as callable: {', '.join(named)}"
+    return True, "skills/memory-query/SKILL.md present and offers no write tool"
+
+
 # Order matters for readability of the output. Each entry is (label, function).
 CHECKS: List[Tuple[str, Callable[[Path], Tuple[bool, str]]]] = [
     ("manifest-version",      check_manifest_version),
@@ -206,6 +225,7 @@ CHECKS: List[Tuple[str, Callable[[Path], Tuple[bool, str]]]] = [
     ("loader-executable",     check_loader_executable),
     ("harness6-md-present",   check_harness6_md_present),
     ("memory-index-skill",    check_memory_index_skill),
+    ("memory-query-skill",    check_memory_query_skill),
 ]
 
 
