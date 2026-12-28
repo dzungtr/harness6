@@ -53,7 +53,7 @@ class ValidateHappyPathTests(unittest.TestCase):
             timeout=30,
         )
         self.assertEqual(result.returncode, 0)
-        self.assertIn("all 6 checks passed", result.stdout)
+        self.assertRegex(result.stdout, r"all \d+ checks passed")
 
 
 class ValidateFailureTests(unittest.TestCase):

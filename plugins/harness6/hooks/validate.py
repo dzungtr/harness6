@@ -21,6 +21,8 @@ validator doesn't cover:
      auto-discovered by both agents).
   5. loader-executable: hooks/loader.py has the +x bit set.
   6. harness6-md-present: references/harness6.md exists and is non-empty.
+  -  memory-index-skill: skills/memory-index/SKILL.md exists and its
+     frontmatter names it.
 
 Exits 0 on success, 1 on failure, and prints a per-check PASS/FAIL line
 plus a stderr summary. The summary line is parseable for CI use.
@@ -185,6 +187,16 @@ def check_harness6_md_present(plugin_root: Path) -> Tuple[bool, str]:
     return True, f"hooks/references/harness6.md present ({len(text)} chars)"
 
 
+def check_memory_index_skill(plugin_root: Path) -> Tuple[bool, str]:
+    path = plugin_root / "skills" / "memory-index" / "SKILL.md"
+    if not path.is_file():
+        return False, "missing skills/memory-index/SKILL.md"
+    parts = path.read_text(encoding="utf-8").split("---\n", 2)
+    if len(parts) < 3 or parts[0] or "name: memory-index" not in parts[1].splitlines():
+        return False, "skills/memory-index/SKILL.md frontmatter does not name memory-index"
+    return True, "skills/memory-index/SKILL.md present"
+
+
 # Order matters for readability of the output. Each entry is (label, function).
 CHECKS: List[Tuple[str, Callable[[Path], Tuple[bool, str]]]] = [
     ("manifest-version",      check_manifest_version),
@@ -193,6 +205,7 @@ CHECKS: List[Tuple[str, Callable[[Path], Tuple[bool, str]]]] = [
     ("hooks-json-valid",      check_hooks_json_valid),
     ("loader-executable",     check_loader_executable),
     ("harness6-md-present",   check_harness6_md_present),
+    ("memory-index-skill",    check_memory_index_skill),
 ]
 
 
