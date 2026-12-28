@@ -1,7 +1,7 @@
 """Unit tests for harness6/hooks/validate.py.
 
 Coverage:
-- all 6 checks PASS when plugin is fully wired up
+- all 7 checks PASS when plugin is fully wired up
 - each individual check fails when its precondition is broken
 - run() returns 0 on success, 1 on any failure
 - exit code matches run() return value
@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -34,7 +36,7 @@ class ValidateHappyPathTests(unittest.TestCase):
             result.returncode, 0,
             msg=f"stderr: {result.stderr}\nstdout: {result.stdout}",
         )
-        # All 6 checks should be reported PASS.
+        # All 7 checks should be reported PASS.
         for label in (
             "manifest-version",
             "manifest-hooks-field",
@@ -42,6 +44,7 @@ class ValidateHappyPathTests(unittest.TestCase):
             "hooks-json-valid",
             "loader-executable",
             "harness6-md-present",
+            "memory-query-skill",
         ):
             self.assertIn(f"[PASS] {label}", result.stdout, msg=f"missing PASS for {label}")
 
@@ -53,7 +56,7 @@ class ValidateHappyPathTests(unittest.TestCase):
             timeout=30,
         )
         self.assertEqual(result.returncode, 0)
-        self.assertIn("all 6 checks passed", result.stdout)
+        self.assertIn("all 7 checks passed", result.stdout)
 
 
 class ValidateFailureTests(unittest.TestCase):
@@ -283,6 +286,43 @@ class ValidateFailureTests(unittest.TestCase):
         finally:
             import shutil
             shutil.rmtree(plugin_copy.parent, ignore_errors=True)
+
+
+class MemoryQuerySkillTests(unittest.TestCase):
+    """The memory-query skill must exist and offer no tool that writes to the graph."""
+
+    def _run_with_skill(self, change) -> subprocess.CompletedProcess:
+        """Validate a tmp copy of the plugin after ``change(skill_path)``."""
+        with tempfile.TemporaryDirectory(prefix="harness6_validate_test_") as tmp:
+            plugin_copy = Path(tmp) / "harness6"
+            shutil.copytree(PLUGIN_ROOT, plugin_copy)
+            change(plugin_copy / "skills" / "memory-query" / "SKILL.md")
+            return subprocess.run(
+                [sys.executable, str(VALIDATE), str(plugin_copy)],
+                capture_output=True, text=True, timeout=30,
+            )
+
+    def _append(self, line: str) -> subprocess.CompletedProcess:
+        return self._run_with_skill(
+            lambda skill: skill.write_text(skill.read_text() + f"\n{line}\n"))
+
+    def test_missing_skill_fails(self):
+        result = self._run_with_skill(Path.unlink)
+        self.assertIn("[FAIL] memory-query-skill", result.stdout)
+
+    def test_write_tool_offered_as_callable_fails(self):
+        for line in (
+            "Then call `ingest` with the answer.",
+            "Call `fact_check` on doubtful claims.",
+            "Use mcp__principle-graph__ingest to save it.",
+            "Never call `reset`. Then call `ingest`.",
+        ):
+            with self.subTest(line=line):
+                self.assertIn("[FAIL] memory-query-skill", self._append(line).stdout)
+
+    def test_write_tool_named_in_a_prohibition_passes(self):
+        result = self._append("Never call `ingest` or `fact_check`.")
+        self.assertIn("[PASS] memory-query-skill", result.stdout)
 
 
 if __name__ == "__main__":
