@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.6](https://github.com/dzungtr/harness6/compare/harness6-v0.4.5...harness6-v0.4.6) (2026-12-29)
+
+
+### Features
+
+* **harness6:** add memory-index skill ([#109](https://github.com/dzungtr/harness6/issues/109)) ([8758994](https://github.com/dzungtr/harness6/commit/8758994d1047fae1c832a655ff92c10e63f2f3fc))
+* **harness6:** add memory-query skill over Principle Graph ([#108](https://github.com/dzungtr/harness6/issues/108)) ([abe9f9a](https://github.com/dzungtr/harness6/commit/abe9f9add11abb8840f1a1500cda0151e392d76d))
+* **harness6:** bump aurora to 0.12.2 ([#98](https://github.com/dzungtr/harness6/issues/98)) ([76016ef](https://github.com/dzungtr/harness6/commit/76016ef124511f27350a7b5e20060896c4dce8c7))
+* **harness6:** point guideline, docs and autobot to pg memory ([#111](https://github.com/dzungtr/harness6/issues/111)) ([ab78266](https://github.com/dzungtr/harness6/commit/ab78266d38e183b7f12cd9593dbf98c6ebd03108))
+* **harness6:** run Principle Graph in the Compose stack ([#107](https://github.com/dzungtr/harness6/issues/107)) ([614bcc7](https://github.com/dzungtr/harness6/commit/614bcc7f90e3d0434e98c5ae04721869ce7743e7))
+* **harness6:** set up Principle Graph in init and offer the first index ([#110](https://github.com/dzungtr/harness6/issues/110)) ([59cc3fb](https://github.com/dzungtr/harness6/commit/59cc3fb0ae540f97c99db1816a6f7071554db88e))
+
 ## [0.4.5] - 2026-12-24
 
 Patch release adding the `release` skill.
