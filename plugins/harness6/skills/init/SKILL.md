@@ -3,8 +3,9 @@ name: init
 description: >
   Initialize the shared harness6 infrastructure stack after installing the plugin. Resolve the
   plugin cache root from the active harness, choose a container runtime, scaffold infrastructure/.env
-  without overwriting it, start Compose, register the bundled MCP servers, set up memsearch, and
-  record the current repo's harness6 metadata (its memory group) in a git-ignored `.harness6.json`.
+  without overwriting it, start Compose, set up Principle Graph (knowledge memory), register the
+  bundled MCP servers, set up memsearch, and record the current repo's harness6 metadata (its memory
+  group and the files to index) in a git-ignored `.harness6.json`.
 ---
 
 Sections 1–7 set up the machine-wide stack once. Section 8 is per repository: when the stack is
@@ -84,6 +85,31 @@ Ask the user to fill or review every key shown and explicitly confirm when the s
 values are ready. Do not run Compose until the user confirms. If the user does not confirm, stop
 with `init was not started`. Never overwrite an existing `ENV_FILE`.
 
+### Offer the keys an existing `.env` lacks
+
+An `.env` written by an earlier release does not have the newer keys. Before asking for the
+confirmation above, compare key names (never print the values in `ENV_FILE`):
+
+```bash
+env_keys() { sed -n -E 's/^[[:space:]]*(export[[:space:]]+)?([A-Z][A-Z0-9_]*)=.*/\2/p' "$1" | sort -u; }
+MISSING_KEYS="$(comm -23 <(env_keys "$ENV_EXAMPLE") <(env_keys "$ENV_FILE"))"
+printf '%s\n' "$MISSING_KEYS" | while IFS= read -r key; do
+  [ -n "$key" ] && grep -m1 -E "^$key=" "$ENV_EXAMPLE"
+done
+```
+
+When the list is not empty, show those lines and ask whether to append them. Only after the user
+agrees, append them, leaving every existing line as it is:
+
+```bash
+[ -z "$(tail -c1 "$ENV_FILE")" ] || printf '\n' >> "$ENV_FILE"
+printf '%s\n' "$MISSING_KEYS" | while IFS= read -r key; do
+  [ -n "$key" ] && grep -m1 -E "^$key=" "$ENV_EXAMPLE" >> "$ENV_FILE"
+done
+```
+
+If the user declines, continue: the Compose file has defaults for the newer keys.
+
 Do not run any Compose command before the environment confirmation in the next section.
 
 ## 3b. Choose the deployment target
@@ -94,16 +120,19 @@ After the environment is scaffolded and confirmed (section 3), ask the user once
 
 - Default is **Docker Compose** — when the user does not answer or does not need a choice made
   for them, proceed with Compose.
-- If the user chooses **Kubernetes**, skip sections 4–5 (Compose) and run the Kubernetes path
+- If the user chooses **Kubernetes**, skip sections 4–5b (Compose) and run the Kubernetes path
   in section 3c, then continue at section 6 (`.mcp.json` registration) and section 7 (memsearch)
   — those are shared by both paths.
-- The Compose path (sections 4–5) is unchanged by the Kubernetes path existing; do not alter
+- The Compose path (sections 4–5b) is unchanged by the Kubernetes path existing; do not alter
   its behavior for Compose users.
 
 ## 3c. Kubernetes deployment path
 
 All commands in this section run from `"$INFRA_ROOT/kubernetes"`. The deploy scripts are
 idempotent (`helm upgrade --install`, `kubectl apply`), so a re-run resumes safely.
+
+Say once: `Skipping Principle Graph: it runs on the Compose stack only.` Register no
+`principle-graph` server, and skip section 8b.
 
 ### Verify the toolchain first (halt early)
 
@@ -225,6 +254,121 @@ done
 Only after `healthy`, report the SigNoz UI as `http://localhost:${SIGNOZ_UI_PORT:-8080}` (or the
 Compose-declared host port; if none is declared, report `http://localhost:3301` with a note that
 3301 is the default).
+
+## 5b. Set up Principle Graph (Compose path only)
+
+Principle Graph (pg) is the knowledge memory behind the `memory-query` and `memory-index` skills.
+Section 4 already started its services (`pg-neo4j`, `pg-init`, `pg`). Run each command below from
+`INFRA_ROOT`, with the same `--env-file` and `-f` arguments as section 4.
+
+### Check the schema step and wait for the server
+
+```bash
+PG_INIT_ID="$($CONTAINER_RUNTIME compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps -a -q pg-init)"
+$CONTAINER_RUNTIME inspect --format '{{.State.Status}} {{.State.ExitCode}}' "$PG_INIT_ID"
+```
+
+It must print `exited 0`. Otherwise show `logs --tail 50 pg-init pg-neo4j` and stop: register
+nothing.
+
+Then send an MCP `initialize` request, retrying while the server starts:
+
+```bash
+PG_ADDR="$($CONTAINER_RUNTIME compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" port pg 8420)"
+PG_MCP_URL="http://127.0.0.1:${PG_ADDR##*:}/mcp"
+PG_ANSWERED=false
+for attempt in $(seq 1 30); do
+  if curl -sS --max-time 10 "$PG_MCP_URL" \
+      -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+      -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"harness6-init","version":"0"}}}' \
+      2>/dev/null | grep -q '"serverInfo"'; then
+    PG_ANSWERED=true
+    break
+  fi
+  sleep 2
+done
+printf '%s %s\n' "$PG_MCP_URL" "$PG_ANSWERED"
+```
+
+If it never answers, show `logs --tail 50 pg` and stop: never register a server that does not
+respond.
+
+### Check Ollama and the indexing settings
+
+Search and indexing need Ollama with the `bge-m3` model. Check from inside the `pg` container,
+which sees the settings and the network the server really uses. It prints no secret:
+
+```bash
+$CONTAINER_RUNTIME compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" exec -T pg python - <<'EOF'
+import json, os, urllib.request
+url = os.environ["OLLAMA_BASE_URL"].rstrip("/")
+try:
+    with urllib.request.urlopen(url + "/api/tags", timeout=10) as reply:
+        names = [model["name"] for model in json.load(reply)["models"]]
+except Exception as error:
+    print(f"ollama unreachable at {url}: {error}")
+else:
+    found = any(name.split(":")[0] == "bge-m3" for name in names)
+    print("bge-m3 found" if found else f"bge-m3 missing at {url}")
+for name, key in (("OPENROUTER_API_KEY", "OPENROUTER_API_KEY"),
+                  ("MODEL_GATEWAY_URL", "PG_MODEL_GATEWAY_URL")):
+    if not os.environ.get(name, "").strip():
+        print(f"empty: {key}")
+EOF
+```
+
+None of these stops `init`. Tell the user what each one means and how to fix it:
+
+- `ollama unreachable`: search and indexing fail until Ollama runs (`ollama serve`, or the Ollama
+  app). On Linux it must listen on an address containers can reach, such as `OLLAMA_HOST=0.0.0.0`,
+  which also exposes it to the local network. For an Ollama elsewhere, set `PG_OLLAMA_BASE_URL`.
+- `bge-m3 missing`: run `ollama pull bge-m3` on the machine that serves that URL.
+- `empty: ...`: warn that indexing is off until **both** `OPENROUTER_API_KEY` and
+  `PG_MODEL_GATEWAY_URL` are set; searches still work. After editing `.env`, run the `up -d`
+  command of section 4 again. A value exported in the shell overrides `.env`.
+
+### Register `principle-graph` at user scope
+
+Register it in each harness that is installed (`command -v claude`, `command -v codex`), with
+the URL that answered above. Look for an existing registration first. If there is one, show it
+and leave it unless the user agrees to change it. One that already matches needs nothing.
+
+**Claude Code.** The `timeout` is 2 hours, in milliseconds: without it a request ends after 60
+seconds, and one `ingest` call can run for over an hour.
+
+```bash
+claude mcp get principle-graph   # an error means it is not registered
+claude mcp add-json --scope user principle-graph \
+  "{\"type\":\"http\",\"url\":\"$PG_MCP_URL\",\"timeout\":7200000}"
+```
+
+To replace an agreed user-scope entry, run `claude mcp remove principle-graph --scope user` first.
+An entry of the same name at local or project scope takes precedence over the user one: tell the
+user.
+
+**Codex.** `codex mcp add` replaces an entry of the same name without asking, so run it only when
+`get` finds none or the user agreed to replace it:
+
+```bash
+codex mcp get principle-graph --json   # an error means it is not registered
+codex mcp add principle-graph --url "$PG_MCP_URL"
+```
+
+Codex ends a tool call after a few minutes unless `tool_timeout_sec` (seconds) is set, and
+`codex mcp add` has no flag for it. When the entry has none, add it to the config file:
+
+```bash
+CODEX_CONFIG="${CODEX_HOME:-$HOME/.codex}/config.toml"
+tmp="$(mktemp)" \
+  && awk '{ print } $0 == "[mcp_servers.principle-graph]" { print "tool_timeout_sec = 7200" }' \
+    "$CODEX_CONFIG" > "$tmp" \
+  && cat "$tmp" > "$CODEX_CONFIG"
+rm -f "$tmp"
+codex mcp get principle-graph --json
+```
+
+The last command must show `tool_timeout_sec` as 7200. Ask before changing a different value
+the user already set.
 
 ## 6. Register the repository MCP servers (both paths)
 
@@ -367,3 +511,47 @@ git -C "$REPO_ROOT" check-ignore -q .harness6.json \
 Verify before reporting success: `git -C "$REPO_ROOT" check-ignore -q .harness6.json` succeeds
 and `git -C "$REPO_ROOT" status --porcelain -- .harness6.json` prints nothing. Report the file
 path and the recorded `group_id`.
+
+## 8b. Choose the files for knowledge memory (Compose path only)
+
+This part is also per repository. Skip it with a one-line reason on the Kubernetes path, or when
+`principle-graph` is not registered (run sections 1–5b first). **Nothing is sent to pg until the
+user has agreed to the list.**
+
+If `META_FILE` already has a non-empty `.knowledge.paths`, show it and leave it unchanged unless
+the user asks to change it. Otherwise propose a list from what the repository has: `docs/`
+directories, `CONTEXT.md` and `CONTEXT-MAP.md` files.
+
+```bash
+TOP="$(git rev-parse --show-toplevel)"
+git -C "$TOP" -c core.quotePath=false ls-files --cached --others --exclude-standard \
+  | grep -E '(^|/)(CONTEXT|CONTEXT-MAP)\.md$|(^|/)docs/.*\.(md|markdown|txt)$'
+```
+
+Show the proposed paths, every file they cover now, and the total size. A directory entry also
+covers files added to it later; say so. Let the user add or remove paths. Only Markdown and plain
+text can be indexed, and git-ignored files are not picked up from a directory.
+
+Save the list only after the user agrees to it, keeping every other key (`PATHS_JSON` is a JSON
+array of paths relative to the repository root, such as `["docs/","CONTEXT.md"]`):
+
+```bash
+tmp="$(mktemp)" && jq --argjson p "$PATHS_JSON" '.knowledge.paths = $p' "$META_FILE" > "$tmp" \
+  && mv "$tmp" "$META_FILE"
+```
+
+If the user agrees to no list, save none.
+
+### Offer the first index
+
+Ask whether to run `memory-index` now. State before they answer: the file contents go to the
+configured model gateway and OpenRouter, each file spends model credit, a commit cannot be
+undone, and one file can take over an hour (it runs in the background).
+
+- **Yes:** run the `memory-index` skill with no path. If this session does not have the
+  `principle-graph` tools yet (it was just registered), ask the user to restart the session and
+  run `memory-index` then.
+- **No:** send nothing. The saved list stays for a later `memory-index`.
+
+If section 5b reported an empty indexing setting or an Ollama problem, do not offer to run it:
+say what to fix, and that `memory-index` will use the saved list afterwards.
