@@ -9,7 +9,8 @@ description: >
 ---
 
 Sections 1–7 set up the machine-wide stack once. Section 8 is per repository: when the stack is
-already running and the user only wants a new repo onboarded, run section 8 alone.
+already running and the user only wants a new repo onboarded, run sections 8 and 8b
+alone.
 
 ## 1. Resolve the plugin root
 
@@ -99,13 +100,18 @@ done
 ```
 
 When the list is not empty, show those lines and ask whether to append them. Only after the user
-agrees, append them, leaving every existing line as it is:
+agrees, append them, leaving every existing line as it is. This is a separate command, so it
+computes the list again; set `ENV_EXAMPLE` and `ENV_FILE` in it too. The last line must print
+nothing:
 
 ```bash
+env_keys() { sed -n -E 's/^[[:space:]]*(export[[:space:]]+)?([A-Z][A-Z0-9_]*)=.*/\2/p' "$1" | sort -u; }
+MISSING_KEYS="$(comm -23 <(env_keys "$ENV_EXAMPLE") <(env_keys "$ENV_FILE"))"
 [ -z "$(tail -c1 "$ENV_FILE")" ] || printf '\n' >> "$ENV_FILE"
 printf '%s\n' "$MISSING_KEYS" | while IFS= read -r key; do
   [ -n "$key" ] && grep -m1 -E "^$key=" "$ENV_EXAMPLE" >> "$ENV_FILE"
 done
+comm -23 <(env_keys "$ENV_EXAMPLE") <(env_keys "$ENV_FILE")
 ```
 
 If the user declines, continue: the Compose file has defaults for the newer keys.
@@ -333,8 +339,14 @@ Register it in each harness that is installed (`command -v claude`, `command -v 
 the URL that answered above. Look for an existing registration first. If there is one, show it
 and leave it unless the user agrees to change it. One that already matches needs nothing.
 
+Shell variables may not survive between commands: in each command below that uses
+`PG_MCP_URL`, first set it, in the same command, to the URL printed above.
+
 **Claude Code.** The `timeout` is 2 hours, in milliseconds: without it a request ends after 60
 seconds, and one `ingest` call can run for over an hour.
+
+Run these from the user's repository, not `INFRA_ROOT`, so that `get` also sees its local and
+project entries.
 
 ```bash
 claude mcp get principle-graph   # an error means it is not registered
@@ -355,7 +367,8 @@ codex mcp add principle-graph --url "$PG_MCP_URL"
 ```
 
 Codex ends a tool call after a few minutes unless `tool_timeout_sec` (seconds) is set, and
-`codex mcp add` has no flag for it. When the entry has none, add it to the config file:
+`codex mcp add` has no flag for it. For an entry `init` just added, add it to the config file.
+For an entry the user already had, ask first, and leave the file unchanged unless they agree:
 
 ```bash
 CODEX_CONFIG="${CODEX_HOME:-$HOME/.codex}/config.toml"
@@ -450,8 +463,9 @@ raw error and leave the infrastructure setup result separate from the memsearch 
 ## 8. Record this repository's harness6 metadata
 
 Each repository keeps its harness6 settings in `.harness6.json` at the root of its **main**
-worktree. The file is local to this machine and never committed. Today it holds one setting —
-the Graphiti `group_id` the `agentic-memory-read` / `agentic-memory-write` skills use:
+worktree. The file is local to this machine and never committed. This section records
+the Graphiti `group_id` the `agentic-memory-read` / `agentic-memory-write` skills use; section 8b
+adds the files for knowledge memory:
 
 ```json
 { "memory": { "group_id": "acme_org" } }
@@ -533,7 +547,8 @@ covers files added to it later; say so. Let the user add or remove paths. Only M
 text can be indexed, and git-ignored files are not picked up from a directory.
 
 Save the list only after the user agrees to it, keeping every other key (`PATHS_JSON` is a JSON
-array of paths relative to the repository root, such as `["docs/","CONTEXT.md"]`):
+array of paths relative to the repository root, such as `["docs/","CONTEXT.md"]`). Set
+`META_FILE` (section 8) and `PATHS_JSON` in the same command:
 
 ```bash
 tmp="$(mktemp)" && jq --argjson p "$PATHS_JSON" '.knowledge.paths = $p' "$META_FILE" > "$tmp" \
