@@ -37,7 +37,7 @@ replaced here, not supplemented.
   check the claim they actually made rather than a remembered paraphrase of it.
 - Anything whose truth could have moved since the training cutoff.
 
-**Skip** for: facts about the project's own codebase (grep/memsearch own that), pure logic or
+**Skip** for: facts about the project's own codebase (grep/`memory-query` own that), pure logic or
 arithmetic, and anything already verified live earlier in the same session.
 
 **Constructing the search** — search the *claim*, not the topic:
@@ -57,40 +57,21 @@ Cite the source inline with the claim so the human can check it.
 
 ## Pillar 1 — Memory
 
-Harness6 provides two complementary forms of memory. RAG memory uses `memsearch` to index `docs/` into the Milvus vector database for decision and constraint searches, including glossary lookups, fact checks, and how-to questions. Temporal memory uses Graphiti through the `memory` MCP server and the `agentic-memory-read` and `agentic-memory-write` skills to preserve ambient progress-state between sessions.
+Harness6 has two kinds of memory. Knowledge memory is Principle Graph (pg): claims from repo docs and outside documents, read with the `memory-query` skill and written with `memory-index`. Temporal memory is Graphiti, through the `memory` MCP server and the `agentic-memory-read` and `agentic-memory-write` skills: progress-state left between sessions.
 
-### Memsearch auto-context
+### Knowledge memory
 
-At the start of any task, extract the **core subject keywords** from the task description — the main noun-phrase or concept being worked on — and run memsearch if `.memsearch.toml` exists in the current project root.
+At the start of any task, run `memory-query` on the **core subject** of the task (the main noun-phrase or concept), and use the answer as orientation before reading any `CONTEXT.md` or `docs/` files. For example, "Fix DynamoDB table names to follow ADR 0005" → `memory-query DynamoDB naming convention`. If it reports that pg is missing or unreachable, tell the human and continue; that is not the same as "nothing known".
 
-Keyword extraction examples:
+**Review and alignment workflows — never skip `memory-query` first:**
 
-- "Review units against naming convention in ADR 0005" → `naming convention`
-- "Write a naming convention ADR from the sandbox stacks" → `naming convention`
-- "Grill issues #204 & #205 against the domain model" → `domain model`
-- "Fix DynamoDB table names to follow ADR 0005" → `DynamoDB naming convention`
-- "CiliumNetworkPolicy egress for vouchers-service to NATS" → `CiliumNetworkPolicy egress`
-- "How does the secret store work?" → `secret store`
+Any task that matches code, PRs, or changes against a domain rule (ADR alignment, code review, compliance checks, convention audits) starts with `memory-query` on the rule topic, **before** listing files, reading diffs, or building any mapping from titles. Titles are often non-obvious, so inferring coverage from a file listing is a known failure mode:
 
-Then run:
+1. `memory-query <rule or ADR topic>`.
+2. From the answer, identify which ADRs, conventions, or constraints apply.
+3. Only then open files, diffs, or PRs.
 
-```sh
-memsearch search "<extracted keywords>" -c <collection from .memsearch.toml> --top-k 5
-```
-
-Format the results as a fenced block and use them as orientation before reading any `CONTEXT.md` or `docs/` files. If memsearch errors or returns no results, silently continue — do not halt.
-
-**Review and alignment workflows — never skip memsearch first:**
-
-For any task that involves matching code, PRs, or changes against a domain rule — ADR alignment, code review, compliance checks, convention audits — run memsearch on the rule topic **before** listing files, reading diffs, or building any mapping from titles alone. Titles are often non-obvious: an ADR on ports/adapters, secret injection, or terminal-state enforcement will not surface from a file listing. Memsearch catches the intent that titles miss.
-
-The temptation to list files first and infer coverage from names is a known failure mode. The correct chain for any review/alignment task:
-
-1. `memsearch search "<rule or ADR topic>" -c <collection> --top-k 5` — retrieve indexed knowledge on the domain rule first.
-2. Use memsearch results to identify which ADRs, conventions, or constraints apply before reading any code.
-3. Then open files, diffs, or PRs with that context already loaded.
-
-**Never-skip rule:** If the task involves matching code against a domain rule (ADR, naming convention, compliance spec, architectural constraint), memsearch on the rule topic is **mandatory** — not optional — even if you believe you already know the rule from session memory.
+**Never-skip rule:** this lookup is **mandatory** even if you believe you already know the rule from session memory.
 
 ### Temporal memory
 

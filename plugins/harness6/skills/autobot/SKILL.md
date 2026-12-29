@@ -48,6 +48,8 @@ The main session is a pure orchestrator:
   - **Tear down the worktree:** remove the merged PR's worktree and delete its branch (`git worktree remove` + branch delete) so no stale checkouts linger.
   - **Reindex on docs change:** if the repo has a `.memsearch.toml` at its root and the merged PR touched any path it lists under `paths`, dispatch a default implementation model subagent to run `/memsearch-index` so the semantic index reflects the merged docs — then continue without waiting. If the memsearch backend is unreachable (e.g. Milvus down), do not block the loop: label the epic node `ready-for-human` with a note that a reindex is owed, and move on.
 
+  - **Index into knowledge memory:** if `.harness6.json` at the repo root lists `knowledge.paths` and the merged PR added or changed files under them, dispatch a default implementation model subagent, at the repo root and without worktree isolation, to run `/memory-index <those files>` and send them itself — then continue without waiting. Run one at a time, queueing later merges, and do not treat a long run as a stall. If any file fails or pg is unreachable, do not block the loop: label the epic node `ready-for-human` with a note that indexing is owed.
+
 This applies equally to the docs PRs raised in step 2.
 
 7. **Done.** The run is complete when every node is terminal — closed-by-merge or `ready-for-human`. Post a final report on the epic: merged PRs and flagged items with reasons. Close the epic **only if there are zero `ready-for-human` leftovers**; otherwise leave it open with the dashboard showing the remaining human work.
