@@ -1,7 +1,7 @@
 """Unit tests for harness6/hooks/validate.py.
 
 Coverage:
-- all 7 checks PASS when plugin is fully wired up
+- all 8 checks PASS when plugin is fully wired up
 - each individual check fails when its precondition is broken
 - run() returns 0 on success, 1 on any failure
 - exit code matches run() return value
@@ -36,7 +36,7 @@ class ValidateHappyPathTests(unittest.TestCase):
             result.returncode, 0,
             msg=f"stderr: {result.stderr}\nstdout: {result.stdout}",
         )
-        # All 7 checks should be reported PASS.
+        # All 8 checks should be reported PASS.
         for label in (
             "manifest-version",
             "manifest-hooks-field",
@@ -44,6 +44,7 @@ class ValidateHappyPathTests(unittest.TestCase):
             "hooks-json-valid",
             "loader-executable",
             "harness6-md-present",
+            "memory-index-skill",
             "memory-query-skill",
         ):
             self.assertIn(f"[PASS] {label}", result.stdout, msg=f"missing PASS for {label}")
@@ -213,6 +214,21 @@ class ValidateFailureTests(unittest.TestCase):
             self.assertIn("[FAIL] harness6-md-present", result.stdout)
         finally:
             import shutil
+            shutil.rmtree(plugin_copy.parent, ignore_errors=True)
+
+    def test_harness6_md_without_memory_query_fails(self):
+        """A guideline that stops naming memory-query fails harness6-md-present."""
+        plugin_copy = self._copy_plugin_normalized()
+        try:
+            path = plugin_copy / "hooks" / "references" / "harness6.md"
+            path.write_text(path.read_text().replace("memory-query", "memsearch"))
+            result = subprocess.run(
+                [sys.executable, str(VALIDATE), str(plugin_copy)],
+                capture_output=True, text=True, timeout=30,
+            )
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("[FAIL] harness6-md-present", result.stdout)
+        finally:
             shutil.rmtree(plugin_copy.parent, ignore_errors=True)
 
     def test_malformed_hooks_json_fails(self):

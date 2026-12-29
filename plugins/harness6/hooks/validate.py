@@ -20,7 +20,8 @@ validator doesn't cover:
      only sets the former, Codex only the latter — same file is
      auto-discovered by both agents).
   5. loader-executable: hooks/loader.py has the +x bit set.
-  6. harness6-md-present: references/harness6.md exists and is non-empty.
+  6. harness6-md-present: references/harness6.md exists, is non-empty and
+     names the `memory-query` skill.
   7. memory-index-skill: skills/memory-index/SKILL.md exists and its
      frontmatter names it.
   8. memory-query-skill: skills/memory-query/SKILL.md exists and names the
@@ -187,6 +188,8 @@ def check_harness6_md_present(plugin_root: Path) -> Tuple[bool, str]:
         return False, f"could not read hooks/references/harness6.md: {exc}"
     if not text.strip():
         return False, "hooks/references/harness6.md is empty"
+    if "memory-query" not in text:
+        return False, "hooks/references/harness6.md does not name memory-query"
     return True, f"hooks/references/harness6.md present ({len(text)} chars)"
 
 

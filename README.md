@@ -8,7 +8,7 @@ same git repository via the harness's native plugin marketplace.
 
 | Plugin | Path | Harnesses | Purpose |
 |--------|------|-----------|---------|
-| `harness6` | `plugins/harness6/` | Claude Code, Codex | Workflow skills (design-session, agentic-memory, memsearch, scope review, and more) + the `infrastructure/` docker-compose stack (SigNoz, Graphiti memory) |
+| `harness6` | `plugins/harness6/` | Claude Code, Codex | Workflow skills (design-session, `memory-query`, `memory-index`, agentic-memory, memsearch, scope review, and more) + the `infrastructure/` docker-compose stack (SigNoz, Graphiti temporal memory, Principle Graph knowledge memory) |
 | `auto-review` | `plugins/auto-review/` | Codex | LLM auto-review hook for `PermissionRequest` events |
 
 ## Install
@@ -32,7 +32,9 @@ codex plugin install auto-review   # permission auto-review hook
 
 After installing `harness6`, run the **`init`** skill — it scaffolds
 `infrastructure/.env` from `.env.example`, brings up the shared compose stack,
-and waits for the SigNoz healthcheck. Once the stack is up:
+waits for the SigNoz healthcheck, and sets up Principle Graph (Compose only), the
+knowledge memory read by `memory-query` and written by `memory-index`. Once the
+stack is up:
 
 - SigNoz UI: <http://localhost:8080> (OTLP via the in-stack collector)
 

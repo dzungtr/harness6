@@ -1,7 +1,8 @@
 # harness6 — Claude Code & Codex Plugin
 
 harness6 ships the harness6 workflow skills and a local infrastructure stack
-(SigNoz observability, Graphiti memory) as a self-contained plugin under
+(SigNoz observability, Graphiti temporal
+memory, Principle Graph knowledge memory) as a self-contained plugin under
 `plugins/harness6/`. It installs identically into Claude Code and Codex from the
 same git repository; the same `skills/` and `infrastructure/` tree ships to both
 harnesses with no duplication.
@@ -10,8 +11,8 @@ harnesses with no duplication.
 
 | Path | Purpose |
 |------|---------|
-| `skills/` | Workflow skills: `design-session`, `scope-review`, `agentic-memory-*`, `memsearch-*`, `init`, `autobot`, `signoz-self-improvement-queries`, `signoz-session-lookback-queries`, `signoz-token-cost-queries`, `pr-merged-cleanup`, `release` |
-| `infrastructure/` | Docker Compose stack + configs (SigNoz, OTel collector, Graphiti memory) |
+| `skills/` | Workflow skills: `design-session`, `scope-review`, `agentic-memory-*`, `memory-query`, `memory-index`, `memsearch-*`, `report`, `init`, `autobot`, `signoz-self-improvement-queries`, `signoz-session-lookback-queries`, `signoz-token-cost-queries`, `pr-merged-cleanup`, `release` |
+| `infrastructure/` | Docker Compose stack + configs (SigNoz, OTel collector, Graphiti memory, Principle Graph) |
 | `hooks/` | `SessionStart` hook (Codex + Claude Code) + bundled `references/harness6.md` |
 | `.codex-plugin/plugin.json` | Codex plugin manifest |
 | `.claude-plugin/plugin.json` | Claude Code plugin manifest |
@@ -21,6 +22,16 @@ After a fresh install, run the **`init`** skill — it scaffolds
 and waits for the SigNoz healthcheck. Once the stack is up:
 
 - SigNoz UI: <http://localhost:8080> (OTLP via the in-stack collector)
+
+## Memory
+
+| Kind | Backed by | Skills |
+|------|-----------|--------|
+| Knowledge memory: what was decided or is known | Principle Graph (pg), MCP server `principle-graph` | `memory-query` reads the graph; `memory-index` sends docs to it |
+| Temporal memory: where the work stands | Graphiti, MCP server `memory` | `agentic-memory-read`, `agentic-memory-write` |
+
+`init` sets pg up (Compose only). Indexing calls paid models and cannot be
+undone. The `memsearch-*` skills still work for repos that use them.
 
 ## Installation
 
@@ -46,12 +57,12 @@ plugins/harness6/
 │   └── plugin.json                 # Codex manifest (skills: ./skills/)
 ├── .claude-plugin/
 │   └── plugin.json                 # Claude Code manifest (skills: ./skills)
-├── skills/                         # workflow skills (15 dirs)
+├── skills/                         # workflow skills (17 dirs)
 ├── infrastructure/                 # docker-compose.yml, .env.example, signoz/
 ├── hooks/                          # SessionStart hook (Codex + Claude Code)
 │   ├── hooks.json                  # shared hooks config, auto-discovered by both agents
 │   ├── loader.py                   # shared stdlib-only loader, +x
-│   ├── validate.py                 # plugin self-check (6 checks)
+│   ├── validate.py                 # plugin self-check (8 checks)
 │   ├── test_loader.py              # loader unit tests
 │   ├── test_validate.py            # self-check unit tests
 │   └── references/harness6.md      # bundled operating instructions
